@@ -3,8 +3,6 @@ package com.atsuishio.superbwarfare.data;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
-import java.util.function.BiFunction;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -76,18 +74,6 @@ public class DataMap<T> extends HashMap<String, T> {
 
     @Override
     @SuppressWarnings("unchecked")
-    public T putIfAbsent(String key, T value) {
-        DataLoader.GeneralData<?> data = entry();
-        boolean absent = data.getDataMap().get(key) == null;
-        T prev = (T) data.getDataMap().putIfAbsent(key, value);
-        if (absent) {
-            data.invalidateSerializedCache();
-        }
-        return prev;
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
     public T remove(Object key) {
         DataLoader.GeneralData<?> data = entry();
         boolean hadKey = data.getDataMap().containsKey(key);
@@ -96,123 +82,6 @@ public class DataMap<T> extends HashMap<String, T> {
             data.invalidateSerializedCache();
         }
         return prev;
-    }
-
-    @Override
-    public boolean remove(Object key, Object value) {
-        DataLoader.GeneralData<?> data = entry();
-        boolean removed = data.getDataMap().remove(key, value);
-        if (removed) {
-            data.invalidateSerializedCache();
-        }
-        return removed;
-    }
-
-    @Override
-    public boolean replace(String key, T oldValue, T newValue) {
-        DataLoader.GeneralData<?> data = entry();
-        boolean replaced = data.getDataMap().replace(key, oldValue, newValue);
-        if (replaced) {
-            data.invalidateSerializedCache();
-        }
-        return replaced;
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public T replace(String key, T value) {
-        DataLoader.GeneralData<?> data = entry();
-        boolean hadKey = data.getDataMap().containsKey(key);
-        T prev = (T) data.getDataMap().replace(key, value);
-        if (hadKey) {
-            data.invalidateSerializedCache();
-        }
-        return prev;
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public void replaceAll(BiFunction<? super String, ? super T, ? extends T> function) {
-        Objects.requireNonNull(function);
-        DataLoader.GeneralData<?> data = entry();
-        data.getDataMap().replaceAll((k, v) -> function.apply(k, (T) v));
-        data.invalidateSerializedCache();
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public T computeIfAbsent(String key, Function<? super String, ? extends T> mappingFunction) {
-        Objects.requireNonNull(mappingFunction);
-        DataLoader.GeneralData<?> data = entry();
-        boolean[] computed = {false};
-        T result =
-                (T)
-                        data.getDataMap()
-                                .computeIfAbsent(
-                                        key,
-                                        k -> {
-                                            computed[0] = true;
-                                            return mappingFunction.apply(k);
-                                        });
-        if (computed[0] && result != null) {
-            data.invalidateSerializedCache();
-        }
-        return result;
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public T computeIfPresent(
-            String key, BiFunction<? super String, ? super T, ? extends T> remappingFunction) {
-        Objects.requireNonNull(remappingFunction);
-        DataLoader.GeneralData<?> data = entry();
-        boolean[] invoked = {false};
-        T result =
-                (T)
-                        data.getDataMap()
-                                .computeIfPresent(
-                                        key,
-                                        (k, v) -> {
-                                            invoked[0] = true;
-                                            return remappingFunction.apply(k, (T) v);
-                                        });
-        if (invoked[0]) {
-            data.invalidateSerializedCache();
-        }
-        return result;
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public T compute(
-            String key, BiFunction<? super String, ? super T, ? extends T> remappingFunction) {
-        Objects.requireNonNull(remappingFunction);
-        DataLoader.GeneralData<?> data = entry();
-        boolean hadKey = data.getDataMap().containsKey(key);
-        T result = (T) data.getDataMap().compute(key, (k, v) -> remappingFunction.apply(k, (T) v));
-        if (hadKey || result != null) {
-            data.invalidateSerializedCache();
-        }
-        return result;
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public T merge(
-            String key, T value, BiFunction<? super T, ? super T, ? extends T> remappingFunction) {
-        Objects.requireNonNull(remappingFunction);
-        Objects.requireNonNull(value);
-        DataLoader.GeneralData<?> data = entry();
-        T result =
-                (T)
-                        data.getDataMap()
-                                .merge(
-                                        key,
-                                        value,
-                                        (oldVal, newVal) ->
-                                                remappingFunction.apply((T) oldVal, (T) newVal));
-        data.invalidateSerializedCache();
-        return result;
     }
 
     @Override

@@ -20,7 +20,6 @@ class ComplexJsonResourceReloadListener(
         profiler: ProfilerFiller,
     ): Any {
         this.data.forEach { (name, value) ->
-            value.invalidateSerializedCache()
             val map = value.dataMap
             try {
                 map.clear()

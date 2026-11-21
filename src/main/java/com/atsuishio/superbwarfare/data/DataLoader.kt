@@ -202,7 +202,7 @@ object DataLoader {
     }
 
     /** player == null означает перезагрузку датапаков: рассылаем всем, как делал NeoForge. */
-    private fun onDataPackSync(
+    internal fun onDataPackSync(
         playerList: PlayerList,
         player: ServerPlayer?,
     ) {

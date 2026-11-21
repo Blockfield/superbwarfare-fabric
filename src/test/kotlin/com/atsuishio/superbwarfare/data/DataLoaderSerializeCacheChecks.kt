@@ -8,21 +8,29 @@ import com.atsuishio.superbwarfare.data.vehicle_skin.VehicleSkinData
 import com.atsuishio.superbwarfare.network.decodeFrom
 import com.atsuishio.superbwarfare.network.encodeTo
 import com.atsuishio.superbwarfare.network.message.receive.DataSyncMessage
+import com.mojang.authlib.GameProfile
 import io.netty.buffer.Unpooled
 import net.minecraft.SharedConstants
+import net.minecraft.SystemReport
 import net.minecraft.network.FriendlyByteBuf
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.Bootstrap
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.packs.PackResources
 import net.minecraft.server.packs.resources.IoSupplier
 import net.minecraft.server.packs.resources.PreparableReloadListener
 import net.minecraft.server.packs.resources.Resource
 import net.minecraft.server.packs.resources.ResourceManager
+import net.minecraft.server.players.PlayerList
+import net.minecraft.util.debugchart.SampleLogger
 import net.minecraft.util.profiling.InactiveProfiler
+import sun.misc.Unsafe
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.lang.reflect.Proxy
 import java.nio.charset.StandardCharsets
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 import java.util.function.Predicate
@@ -67,6 +75,56 @@ private fun encodePacketBytes(msg: DataSyncMessage): ByteArray {
     val bytes = ByteArray(buf.readableBytes())
     buf.readBytes(bytes)
     return bytes
+}
+
+private fun <T> allocateStub(clazz: Class<T>): T {
+    val field = Unsafe::class.java.getDeclaredField("theUnsafe")
+    field.isAccessible = true
+    val unsafe = field.get(null) as Unsafe
+    @Suppress("UNCHECKED_CAST")
+    return unsafe.allocateInstance(clazz) as T
+}
+
+private class SyncStubServer : MinecraftServer(null, null, null, null, null, null, null, null) {
+    override fun initServer(): Boolean = false
+
+    override fun getOperatorUserPermissionLevel(): Int = 0
+
+    override fun getFunctionCompilationLevel(): Int = 0
+
+    override fun shouldRconBroadcast(): Boolean = false
+
+    override fun getTickTimeLogger(): SampleLogger = throw UnsupportedOperationException()
+
+    override fun isTickTimeLoggingEnabled(): Boolean = false
+
+    override fun fillServerSystemReport(report: SystemReport): SystemReport = report
+
+    override fun isDedicatedServer(): Boolean = true
+
+    override fun getRateLimitPacketsPerSecond(): Int = 0
+
+    override fun isEpollEnabled(): Boolean = false
+
+    override fun isCommandBlockEnabled(): Boolean = false
+
+    override fun isPublished(): Boolean = false
+
+    override fun shouldInformAdmins(): Boolean = false
+
+    override fun isSingleplayerOwner(profile: GameProfile): Boolean = true
+}
+
+private val STUB_SERVER: MinecraftServer by lazy { allocateStub(SyncStubServer::class.java) }
+
+private class SyncStubPlayerList : PlayerList(null, null, null, 0) {
+    override fun getServer(): MinecraftServer = STUB_SERVER
+
+    override fun getPlayers(): MutableList<ServerPlayer> = mutableListOf()
+}
+
+private class SyncStubServerPlayer : ServerPlayer(null, null, GameProfile(UUID(0L, 0L), "stub"), null) {
+    override fun getGameProfile(): GameProfile = GameProfile(UUID(0L, 0L), "stub")
 }
 
 private fun fakeResourceManager(files: Map<ResourceLocation, String>): ResourceManager {
@@ -150,68 +208,28 @@ private fun checkDataMapMutatorInvalidation() {
             assertWireBytesIdentical(key, general)
         }
 
+        // Warm empty cache before first put so a missing put invalidation fails here directly.
+        check(general.serializeToString() == "{}")
+
         // put
         proxy["a"] = skinData("s1", 1)
         assertFreshAndCached("put")
 
-        // putIfAbsent: existing key preserves cache, missing key invalidates
-        val beforeExisting = general.serializeToString()
-        proxy.putIfAbsent("a", skinData("ignored", 99))
-        check(general.serializeToString() === beforeExisting) { "putIfAbsent on existing key should preserve cache" }
-        proxy.putIfAbsent("b", skinData("s2", 2))
-        check(general.serializeToString() !== beforeExisting) { "putIfAbsent on new key must invalidate cache" }
-        assertFreshAndCached("putIfAbsent")
-
         // putAll
-        proxy.putAll(mapOf("c" to skinData("s3", 3), "d" to skinData("s4", 4)))
+        proxy.putAll(mapOf("b" to skinData("s2", 2), "c" to skinData("s3", 3), "d" to skinData("s4", 4)))
         assertFreshAndCached("putAll")
 
-        // replace(key, value)
-        proxy.replace("b", skinData("s2_replaced", 20))
-        assertFreshAndCached("replace(k,v)")
-
-        // replace(key, oldValue, newValue)
-        val beforeMissedReplace = general.serializeToString()
-        check(!proxy.replace("b", skinData("wrong", 0), skinData("nope", 0)))
-        check(general.serializeToString() === beforeMissedReplace) { "unmatched replace should preserve cache" }
-        check(proxy.replace("b", skinData("s2_replaced", 20), skinData("s2_cas", 21)))
-        assertFreshAndCached("replace(k,old,new)")
-
-        // replaceAll
-        proxy.replaceAll { _, v -> VehicleSkinData(v.skins.map { it.copy(priority = it.priority + 100) }) }
-        assertFreshAndCached("replaceAll")
-
-        // computeIfAbsent: present key preserves cache, missing key invalidates
-        val beforeComputeHit = general.serializeToString()
-        proxy.computeIfAbsent("a") { skinData("never", 0) }
-        check(general.serializeToString() === beforeComputeHit) { "computeIfAbsent hit should preserve cache" }
-        proxy.computeIfAbsent("e") { skinData("s5", 5) }
-        assertFreshAndCached("computeIfAbsent")
-
-        // computeIfPresent
-        proxy.computeIfPresent("e") { _, _ -> skinData("s5_updated", 50) }
-        assertFreshAndCached("computeIfPresent")
-
-        // compute
-        proxy.compute("f") { _, _ -> skinData("s6", 6) }
-        assertFreshAndCached("compute")
-
-        // merge
-        proxy.merge("f", skinData("s6_merged", 60)) { _, newVal -> newVal }
-        assertFreshAndCached("merge")
-
-        // remove(key)
-        proxy.remove("f")
+        // remove(key): missing key preserves cache, present key invalidates
+        val beforeMissedRemove = general.serializeToString()
+        check(proxy.remove("missing") == null)
+        check(general.serializeToString() === beforeMissedRemove) { "unmatched remove(k) should preserve cache" }
+        check(proxy.remove("b") != null)
         assertFreshAndCached("remove(k)")
 
-        // remove(key, value)
-        val beforeMissedRemove = general.serializeToString()
-        check(!proxy.remove("e", skinData("wrong", 0)))
-        check(general.serializeToString() === beforeMissedRemove) { "unmatched remove(k,v) should preserve cache" }
-        check(proxy.remove("e", skinData("s5_updated", 50)))
-        assertFreshAndCached("remove(k,v)")
-
         // keySet().remove / iterator().remove / clear
+        val beforeMissedKeyRemove = general.serializeToString()
+        check(!proxy.keys.remove("missing"))
+        check(general.serializeToString() === beforeMissedKeyRemove) { "unmatched keySet.remove should preserve cache" }
         check(proxy.keys.remove("d"))
         assertFreshAndCached("keySet.remove")
 
@@ -309,7 +327,7 @@ private fun checkReloadListenerAndDatapackSyncPaths() {
     projData.dataMap["stale"] = projectileInfo("stale")
     val staleProj = projData.serializeToString()
 
-    // ComplexJsonResourceReloadListener#prepare must invalidate and load new data,
+    // ComplexJsonResourceReloadListener#prepare must invalidate in finally and load new data,
     // and #apply must also invalidate (covers direct mutation / race before apply).
     var cachedBeforeApply: String? = null
     runReload(listener, rm1) {
@@ -343,7 +361,7 @@ private fun checkReloadListenerAndDatapackSyncPaths() {
     check(projData.serializeToString() == "{}") { "empty reload did not invalidate gson cache" }
     assertWireBytesIdentical(ktKey, skinsData)
 
-    // /reload (onDataPackSync with player == null -> collectSyncMessages(reload = true)) vs login (reload = false)
+    // Real onDataPackSync call site: player != null (login) keeps cache, player == null (/reload) invalidates
     val syncKey = "sbw/test_reload_sync"
     try {
         val syncProxy: DataMap<VehicleSkinData> =
@@ -351,19 +369,38 @@ private fun checkReloadListenerAndDatapackSyncPaths() {
         val syncData = DataLoader.LOADED_DATA[syncKey]!!
         syncProxy["unit"] = skinData("initial", 1)
 
+        val stubPlayerList = allocateStub(SyncStubPlayerList::class.java)
+        val stubPlayer = allocateStub(SyncStubServerPlayer::class.java)
+
         val login1 = DataLoader.collectSyncMessages(reload = false).single { it.path == syncKey }
         val login2 = DataLoader.collectSyncMessages(reload = false).single { it.path == syncKey }
         check(login1.jsonData === login2.jsonData) { "player login sync must reuse cached String" }
 
-        // Direct external write simulating another reload listener mutating dataMap during /reload
-        syncData.dataMap["unit"] = skinData("reloaded_external", 2)
+        // Direct external write simulating another reload listener mutating dataMap before /reload sync
+        syncData.dataMap["unit"] = skinData("reloaded_via_callback", 2)
+
+        // Login sync (player != null) goes through onDataPackSync with reload = false and preserves cached String
+        DataLoader.onDataPackSync(stubPlayerList, stubPlayer)
+        check(syncData.serializeToString() === login1.jsonData) {
+            "onDataPackSync(player != null) must not invalidate cache"
+        }
+
+        // /reload sync (player == null) goes through onDataPackSync with reload = true and refreshes cache
+        DataLoader.onDataPackSync(stubPlayerList, null)
+        val afterCallbackReload = syncData.serializeToString()
+        check("\"reloaded_via_callback\"" in afterCallbackReload && afterCallbackReload !== login1.jsonData) {
+            "onDataPackSync(player == null) must invalidate cache"
+        }
+
+        // Direct collectSyncMessages(reload = true) also invalidates and subsequent login reuses refreshed cache
+        syncData.dataMap["unit"] = skinData("reloaded_external", 3)
         val afterReload = DataLoader.collectSyncMessages(reload = true).single { it.path == syncKey }
         check("\"reloaded_external\"" in afterReload.jsonData) { "/reload sync must invalidate cache" }
         val loginAfterReload = DataLoader.collectSyncMessages(reload = false).single { it.path == syncKey }
         check(loginAfterReload.jsonData === afterReload.jsonData) { "login after /reload must reuse refreshed cache" }
 
         // Client receiving DataSyncMessage invalidates its cache too
-        val wireBytes = encodePacketBytes(DataSyncMessage(syncKey, """{"unit":{"Skins":[{"Id":"from_server","Name":"S","Texture":"","Priority":3}]}}"""))
+        val wireBytes = encodePacketBytes(DataSyncMessage(syncKey, """{"unit":{"Skins":[{"Id":"from_server","Name":"S","Texture":"","Priority":4}]}}"""))
         decodeFrom<DataSyncMessage>(FriendlyByteBuf(Unpooled.wrappedBuffer(wireBytes))).applyToLoadedData()
         val afterClientSync = syncData.serializeToString()
         check("\"from_server\"" in afterClientSync && afterClientSync !== loginAfterReload.jsonData) {

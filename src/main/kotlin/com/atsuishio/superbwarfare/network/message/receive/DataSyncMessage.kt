@@ -33,7 +33,6 @@ data class DataSyncMessage(
                 DataLoader.GSON.fromJson(jsonData, data.mapType)
             } as Map<String, Any>
 
-        data.invalidateSerializedCache()
         try {
             data.dataMap.clear()
             data.dataMap.putAll(map)
