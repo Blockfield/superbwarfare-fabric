@@ -2,11 +2,14 @@ package com.atsuishio.superbwarfare
 
 import com.atsuishio.superbwarfare.network.decodeFrom
 import com.atsuishio.superbwarfare.network.encodeTo
+import com.atsuishio.superbwarfare.network.message.receive.PlayerVariablesSyncMessage
 import com.atsuishio.superbwarfare.network.message.send.DogTagFinishEditMessage
 import com.atsuishio.superbwarfare.network.message.send.MeleeAttackMessage
+import com.atsuishio.superbwarfare.network.message.send.ShootMessage
 import io.netty.buffer.Unpooled
 import kotlinx.serialization.SerializationException
 import net.minecraft.network.FriendlyByteBuf
+import org.joml.Vector3f
 import java.util.UUID
 
 /** A client-sent collection length is a VarInt: forged huge counts must fail before kotlinx pre-allocates. */
@@ -41,4 +44,44 @@ fun byteBufSerializerChecks() {
     inner.writeVarInt(500_000_000)
     val innerOutcome = runCatching { decodeFrom<DogTagFinishEditMessage>(inner) }.exceptionOrNull()
     check(innerOutcome is SerializationException) { "forged inner count: $innerOutcome" }
+
+    // Maps share the decoder path: an honest round trip, a forged count and the smallest forged count.
+    val vars = PlayerVariablesSyncMessage(7, mapOf(1.toByte() to 5, 2.toByte() to 6))
+    val varsBuf = FriendlyByteBuf(Unpooled.buffer())
+    encodeTo(varsBuf, vars)
+    check(decodeFrom<PlayerVariablesSyncMessage>(varsBuf) == vars)
+    val forgedMap = FriendlyByteBuf(Unpooled.buffer())
+    forgedMap.writeVarInt(7)
+    forgedMap.writeVarInt(500_000_000)
+    check(runCatching { decodeFrom<PlayerVariablesSyncMessage>(forgedMap) }.exceptionOrNull() is SerializationException)
+
+    // Boundary: a count of readableBytes() + 1 is the first one refused; readableBytes() itself is
+    // within the bound (it then fails on the missing UUID bytes, but not as an oversized count).
+    val over = FriendlyByteBuf(Unpooled.buffer())
+    over.writeVarInt(4)
+    over.writeBytes(ByteArray(3))
+    val overOutcome = runCatching { decodeFrom<MeleeAttackMessage>(over) }.exceptionOrNull()
+    check(overOutcome is SerializationException && "readable bytes" in overOutcome.message.orEmpty()) { "count 4 over 3 bytes: $overOutcome" }
+    val atBound = FriendlyByteBuf(Unpooled.buffer())
+    atBound.writeVarInt(3)
+    atBound.writeBytes(ByteArray(3))
+    val atBoundOutcome = runCatching { decodeFrom<MeleeAttackMessage>(atBound) }.exceptionOrNull()
+    check(atBoundOutcome != null && "readable bytes" !in atBoundOutcome.message.orEmpty()) { "count 3 over 3 bytes: $atBoundOutcome" }
+}
+
+/** ShootMessage inputs the projectile path would narrow or multiply: only sane finite ones pass. */
+fun shootMessageChecks() {
+    val target = Vector3f(1f, 2f, 3f)
+    check(ShootMessage.validInput(0.0, null))
+    check(ShootMessage.validInput(1.5, target))
+    check(ShootMessage.validInput(Float.MAX_VALUE.toDouble(), null)) // largest spread that stays a finite Float
+    for (spread in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 1e300, Float.MAX_VALUE.toDouble() * 2, -0.1, -Double.MIN_VALUE)) {
+        check(!ShootMessage.validInput(spread, null)) { "spread $spread accepted" }
+    }
+    for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+        check(!ShootMessage.validInput(1.0, Vector3f(bad, 0f, 0f))) { "target x $bad accepted" }
+        check(!ShootMessage.validInput(1.0, Vector3f(0f, bad, 0f))) { "target y $bad accepted" }
+        check(!ShootMessage.validInput(1.0, Vector3f(0f, 0f, bad))) { "target z $bad accepted" }
+    }
+    check(ShootMessage.validInput(-0.0, null)) // negative zero is zero spread
 }

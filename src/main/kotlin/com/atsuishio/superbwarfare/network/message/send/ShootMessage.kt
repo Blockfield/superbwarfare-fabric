@@ -20,13 +20,27 @@ data class ShootMessage(
         val player = sender()
         val stack = player.mainHandItem
         if (stack.item !is GunItem) return
-        // The client supplies spread and the target: NaN/Infinity would poison the projectile.
-        if (!spread.isFinite() || targetPos != null && !(targetPos.x.isFinite() && targetPos.y.isFinite() && targetPos.z.isFinite())) return
+        if (!validInput(spread, targetPos)) return
 
         if (targetPos == null) {
             from(stack).shoot(player, spread, zoom, uuid)
         } else {
             from(stack).shoot(player, spread, zoom, uuid, targetPos.toVec3())
         }
+    }
+
+    companion object {
+        /**
+         * The client supplies spread and the target. The projectile path narrows spread to Float
+         * (1e300 becomes Infinity) and a negative spread is no player input, so both are refused
+         * along with a non-finite target.
+         */
+        @JvmStatic
+        fun validInput(
+            spread: Double,
+            targetPos: SerializedVector3f?,
+        ): Boolean =
+            spread >= 0.0 && spread.toFloat().isFinite() &&
+                (targetPos == null || targetPos.x.isFinite() && targetPos.y.isFinite() && targetPos.z.isFinite())
     }
 }
