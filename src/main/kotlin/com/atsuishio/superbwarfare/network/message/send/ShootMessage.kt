@@ -20,6 +20,8 @@ data class ShootMessage(
         val player = sender()
         val stack = player.mainHandItem
         if (stack.item !is GunItem) return
+        // The client supplies spread and the target: NaN/Infinity would poison the projectile.
+        if (!spread.isFinite() || targetPos != null && !(targetPos.x.isFinite() && targetPos.y.isFinite() && targetPos.z.isFinite())) return
 
         if (targetPos == null) {
             from(stack).shoot(player, spread, zoom, uuid)

@@ -3,6 +3,7 @@
 package com.atsuishio.superbwarfare.serialization
 
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.AbstractDecoder
 import kotlinx.serialization.encoding.AbstractEncoder
@@ -108,7 +109,16 @@ class ByteBufDecoder(
 
     override fun decodeNotNullMark() = decodeBoolean()
 
-    override fun decodeCollectionSize(descriptor: SerialDescriptor) = decodeInt().also { elementsCount = it }
+    override fun decodeCollectionSize(descriptor: SerialDescriptor): Int {
+        val size = decodeInt()
+        // Every element takes at least one byte, so a larger count is a forged length prefix:
+        // kotlinx pre-allocates by it, and a five-byte VarInt would request gigabytes.
+        if (size < 0 || size > buf.readableBytes()) {
+            throw SerializationException("collection size $size exceeds ${buf.readableBytes()} readable bytes")
+        }
+        elementsCount = size
+        return size
+    }
 
     override fun beginStructure(descriptor: SerialDescriptor) = ByteBufDecoder(buf, descriptor.elementsCount)
 
