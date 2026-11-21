@@ -48,5 +48,7 @@ fun main() {
     meleeReachChecks()
     smokeChecks()
     iffNbtChecks()
+    byteBufSerializerChecks()
+    shootMessageChecks()
     println("Kill feed, melee reach, smoke and deferred registration checks passed")
 }
