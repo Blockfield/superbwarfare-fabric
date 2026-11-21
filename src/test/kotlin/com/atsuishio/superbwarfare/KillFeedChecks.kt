@@ -1,6 +1,7 @@
 package com.atsuishio.superbwarfare
 
 import com.atsuishio.superbwarfare.compat.tacz.TaczHeadshotCompat
+import com.atsuishio.superbwarfare.data.dataLoaderSerializeCacheChecks
 import com.atsuishio.superbwarfare.entity.projectile.smokeChecks
 import com.atsuishio.superbwarfare.tools.DamageTypeTool
 import com.atsuishio.superbwarfare.tools.KillFeedLayout
@@ -50,5 +51,6 @@ fun main() {
     iffNbtChecks()
     byteBufSerializerChecks()
     shootMessageChecks()
+    dataLoaderSerializeCacheChecks()
     println("Kill feed, melee reach, smoke and deferred registration checks passed")
 }

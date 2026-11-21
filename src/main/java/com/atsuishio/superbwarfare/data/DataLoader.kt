@@ -33,6 +33,7 @@ import net.minecraft.world.phys.Vec2
 import net.minecraft.world.phys.Vec3
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.function.Consumer
 
 object DataLoader {
@@ -152,25 +153,63 @@ object DataLoader {
             TypeToken.getParameterized(HashMap::class.java, String::class.java, type)!!
         }
 
-        fun serializeToString(): String =
+        private val cacheGeneration = AtomicInteger()
+
+        @Volatile
+        private var cachedSerialized: CachedSerialized? = null
+
+        fun invalidateSerializedCache() {
+            cacheGeneration.incrementAndGet()
+            cachedSerialized = null
+        }
+
+        fun serializeToString(): String {
+            val generation = cacheGeneration.get()
+            cachedSerialized?.let { cached ->
+                if (cached.generation == generation) return cached.value
+            }
+            val serialized = serializeUncached()
+            if (cacheGeneration.get() == generation) {
+                cachedSerialized = CachedSerialized(generation, serialized)
+            }
+            return serialized
+        }
+
+        internal fun serializeUncached(): String =
             if (isKtData) {
                 JSON.encodeToString(serializer(mapType.type), dataMap)
             } else {
                 GSON.toJson(dataMap)!!
             }
+
+        private class CachedSerialized(
+            val generation: Int,
+            val value: String,
+        )
+    }
+
+    fun invalidateLoadedDataCaches() {
+        LOADED_DATA.values.forEach { it.invalidateSerializedCache() }
+    }
+
+    internal fun collectSyncMessages(reload: Boolean): List<DataSyncMessage> {
+        if (reload) {
+            invalidateLoadedDataCaches()
+        }
+        return LOADED_DATA
+            .filter { it.value.synced }
+            .map { (key, data) -> DataSyncMessage(key, data.serializeToString()) }
     }
 
     /** player == null означает перезагрузку датапаков: рассылаем всем, как делал NeoForge. */
-    private fun onDataPackSync(
+    internal fun onDataPackSync(
         playerList: PlayerList,
         player: ServerPlayer?,
     ) {
         val server = playerList.server
         val relevantPlayers: List<ServerPlayer> = player?.let { listOf(it) } ?: playerList.players
 
-        LOADED_DATA.filter { it.value.synced }.forEach { (key, data) ->
-            val packet = DataSyncMessage(key, data.serializeToString())
-
+        for (packet in collectSyncMessages(reload = player == null)) {
             for (p in relevantPlayers) {
                 if (server.isSingleplayerOwner(p.gameProfile)) continue
 
