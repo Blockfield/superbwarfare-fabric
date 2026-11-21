@@ -20,60 +20,65 @@ class ComplexJsonResourceReloadListener(
         profiler: ProfilerFiller,
     ): Any {
         this.data.forEach { (name, value) ->
+            value.invalidateSerializedCache()
             val map = value.dataMap
-            map.clear()
+            try {
+                map.clear()
 
-            val converter = FileToIdConverter.json(name)
-            for (entry in converter.listMatchingResources(resourceManager).entries) {
-                val location = entry.key
-                val pathLocation = converter.fileToId(location)
+                val converter = FileToIdConverter.json(name)
+                for (entry in converter.listMatchingResources(resourceManager).entries) {
+                    val location = entry.key
+                    val pathLocation = converter.fileToId(location)
 
-                try {
-                    entry.value.openAsReader().use { reader ->
-                        val id = pathLocation.toString()
+                    try {
+                        entry.value.openAsReader().use { reader ->
+                            val id = pathLocation.toString()
 
-                        var jsonStr = reader.lineSequence().joinToString("\n")
-                        val jsonEvent = LoadingJsonEvent(id, jsonStr)
-                        postEvent(jsonEvent)
-                        if (!jsonEvent.canceled) {
-                            jsonStr = jsonEvent.jsonStr
-                        }
-
-                        var data =
-                            if (value.isKtData) {
-                                DataLoader.JSON.decodeFromString(serializer(value.type), jsonStr)
-                            } else {
-                                DataLoader.GSON.fromJson(jsonStr, value.type)
+                            var jsonStr = reader.lineSequence().joinToString("\n")
+                            val jsonEvent = LoadingJsonEvent(id, jsonStr)
+                            postEvent(jsonEvent)
+                            if (!jsonEvent.canceled) {
+                                jsonStr = jsonEvent.jsonStr
                             }
 
-                        if (data is IDBasedData<*>) {
-                            data.id = id
-                        }
+                            var data =
+                                if (value.isKtData) {
+                                    DataLoader.JSON.decodeFromString(serializer(value.type), jsonStr)
+                                } else {
+                                    DataLoader.GSON.fromJson(jsonStr, value.type)
+                                }
 
-                        if (data is DefaultGunData) {
-                            val event = LoadingDataEvent.Gun(id, data)
-                            postEvent(event)
-                            if (!event.canceled) {
-                                data = event.data
+                            if (data is IDBasedData<*>) {
+                                data.id = id
                             }
-                        }
 
-                        if (data is DefaultVehicleData) {
-                            val event = LoadingDataEvent.Vehicle(id, data)
-                            postEvent(event)
-                            if (!event.canceled) {
-                                data = event.data
+                            if (data is DefaultGunData) {
+                                val event = LoadingDataEvent.Gun(id, data)
+                                postEvent(event)
+                                if (!event.canceled) {
+                                    data = event.data
+                                }
                             }
-                        }
 
-                        map.put(id, data)
+                            if (data is DefaultVehicleData) {
+                                val event = LoadingDataEvent.Vehicle(id, data)
+                                postEvent(event)
+                                if (!event.canceled) {
+                                    data = event.data
+                                }
+                            }
+
+                            map.put(id, data)
+                        }
+                    } catch (exception: Exception) {
+                        Mod.LOGGER.error("Couldn't parse data file {} from {}", pathLocation, location, exception)
                     }
-                } catch (exception: Exception) {
-                    Mod.LOGGER.error("Couldn't parse data file {} from {}", pathLocation, location, exception)
                 }
-            }
 
-            value.onReload?.accept(map)
+                value.onReload?.accept(map)
+            } finally {
+                value.invalidateSerializedCache()
+            }
         }
 
         return NULL
@@ -84,6 +89,7 @@ class ComplexJsonResourceReloadListener(
         resourceManager: ResourceManager,
         profiler: ProfilerFiller,
     ) {
+        this.data.values.forEach { it.invalidateSerializedCache() }
     }
 
     companion object {

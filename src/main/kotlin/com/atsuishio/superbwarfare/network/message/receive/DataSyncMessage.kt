@@ -14,8 +14,12 @@ data class DataSyncMessage(
     val path: String,
     val jsonData: CompressedString,
 ) : ClientPacketPayload() {
-    @Suppress("unchecked_cast")
     override fun PayloadContext.handler() {
+        applyToLoadedData()
+    }
+
+    @Suppress("unchecked_cast")
+    internal fun applyToLoadedData() {
         val data =
             DataLoader.LOADED_DATA[path] ?: run {
                 Mod.LOGGER.error("unknown data path $path!")
@@ -29,8 +33,13 @@ data class DataSyncMessage(
                 DataLoader.GSON.fromJson(jsonData, data.mapType)
             } as Map<String, Any>
 
-        data.dataMap.clear()
-        data.dataMap.putAll(map)
-        data.onReload?.invoke(map)
+        data.invalidateSerializedCache()
+        try {
+            data.dataMap.clear()
+            data.dataMap.putAll(map)
+            data.onReload?.invoke(map)
+        } finally {
+            data.invalidateSerializedCache()
+        }
     }
 }
