@@ -29,7 +29,7 @@ on:
         required: true
         type: string
 permissions:
-  contents: write
+  contents: read # least privilege; only the tag-only `release` job below gets write
   pull-requests: read # bot-gate reads blockfield-review-bot verdicts on the head SHA
 concurrency:
   # Keyed by head SHA, not ref: review runs for different heads must never
@@ -110,6 +110,8 @@ jobs:
     if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (needs.bot-gate.outputs.verdict == 'permit' && needs.bot-gate.outputs.sha_match == 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read # PR-controlled build scripts never get a write token
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -143,8 +145,24 @@ jobs:
           # Tags publish the jar as a release; branch builds only need it briefly, and Actions
           # storage over the free 0.5 GB stops GitHub-hosted runners.
           retention-days: 1
+  release:
+    # Tag pushes only: download the verified jar from `build` and publish the GitHub Release.
+    # The only job with `contents: write`; PR code never runs here.
+    needs: [build]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/bf')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: Artifacts
+          path: build/libs/
       - name: Release text
-        if: startsWith(github.ref, 'refs/tags/bf')
         uses: Blockfield/blockfield-workspace/.github/actions/release-text@cdb1c24c5b88a18221c2d927d3df684c64c4472d
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -156,7 +174,6 @@ jobs:
           out-dir: dist
           keep-attribution: true
       - name: Release the jar under the tag
-        if: startsWith(github.ref, 'refs/tags/bf')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

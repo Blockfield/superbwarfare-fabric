@@ -3,6 +3,9 @@ package com.atsuishio.superbwarfare
 import com.atsuishio.superbwarfare.network.decodeFrom
 import com.atsuishio.superbwarfare.network.encodeTo
 import com.atsuishio.superbwarfare.network.message.receive.PlayerVariablesSyncMessage
+import com.atsuishio.superbwarfare.network.message.send.AdjustMortarAngleMessage
+import com.atsuishio.superbwarfare.network.message.send.AdjustZoomFovMessage
+import com.atsuishio.superbwarfare.network.message.send.AimVillagerMessage
 import com.atsuishio.superbwarfare.network.message.send.DogTagFinishEditMessage
 import com.atsuishio.superbwarfare.network.message.send.MeleeAttackMessage
 import com.atsuishio.superbwarfare.network.message.send.ShootMessage
@@ -84,4 +87,42 @@ fun shootMessageChecks() {
         check(!ShootMessage.validInput(1.0, Vector3f(0f, 0f, bad))) { "target z $bad accepted" }
     }
     check(ShootMessage.validInput(-0.0, null)) // negative zero is zero spread
+}
+
+/** Finite scroll checks for mortar pitch and gun zoom/RPM, plus range/gun/LOS/cooldown bounds for aiming villagers. */
+fun packetHardeningChecks() {
+    // Mortar pitch rejects non-finite scroll and current pitch instead of writing NaN into entity data.
+    for (bad in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
+        check(!AdjustMortarAngleMessage.validScroll(bad)) { "mortar scroll $bad accepted" }
+        check(AdjustMortarAngleMessage.computeTargetPitch(-45f, bad) == null) { "mortar pitch accepted $bad" }
+    }
+    check(AdjustMortarAngleMessage.computeTargetPitch(Float.NaN, 1.0) == null)
+    check(AdjustMortarAngleMessage.computeTargetPitch(-45f, 2.0) == -44f)
+    check(AdjustMortarAngleMessage.computeTargetPitch(-88f, -10.0) == -89f)
+    check(AdjustMortarAngleMessage.computeTargetPitch(-21f, 10.0) == -20f)
+
+    // Zoom/FOV and Minigun RPM reject non-finite scroll instead of poisoning item NBT.
+    for (bad in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
+        check(!AdjustZoomFovMessage.validScroll(bad)) { "zoom scroll $bad accepted" }
+        check(AdjustZoomFovMessage.computeCustomZoom(1.0, bad, 0.0, 4.0) == null) { "zoom accepted $bad" }
+        check(AdjustZoomFovMessage.computeMinigunCustomRpm(0, bad) == null) { "minigun rpm accepted $bad" }
+    }
+    check(AdjustZoomFovMessage.computeCustomZoom(1.0, 2.0, 0.0, 4.0) == 2.0)
+    check(AdjustZoomFovMessage.computeCustomZoom(Double.NaN, 2.0, 0.0, 4.0) == 1.0)
+    check(AdjustZoomFovMessage.computeMinigunCustomRpm(0, 1.0) == 50)
+
+    // AimVillagerMessage requires gun in hand, <= 16-block distance, line of sight, and 80-tick cooldown.
+    AimVillagerMessage.resetCooldownsForTest()
+    val player = UUID(1, 2)
+    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = false, distanceSqr = 4.0, hasLineOfSight = true))
+    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = false))
+    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = 17.0 * 17.0, hasLineOfSight = true))
+    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = Double.NaN, hasLineOfSight = true))
+    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = -1.0, hasLineOfSight = true))
+    // Rejected calls must not arm the cooldown: the first valid call at tick 100 passes.
+    check(AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = 16.0 * 16.0, hasLineOfSight = true))
+    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
+    check(!AimVillagerMessage.allowAim(player, 179L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
+    check(AimVillagerMessage.allowAim(player, 180L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
+    AimVillagerMessage.resetCooldownsForTest()
 }
