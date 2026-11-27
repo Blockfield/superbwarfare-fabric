@@ -51,6 +51,7 @@ fun main() {
     iffNbtChecks()
     byteBufSerializerChecks()
     shootMessageChecks()
+    packetHardeningChecks()
     dataLoaderSerializeCacheChecks()
     println("Kill feed, melee reach, smoke and deferred registration checks passed")
 }
