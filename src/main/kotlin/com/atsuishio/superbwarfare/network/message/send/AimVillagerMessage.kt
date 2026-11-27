@@ -17,10 +17,11 @@ data class AimVillagerMessage(
 ) : ServerPacketPayload() {
     override fun PayloadContext.handler() {
         val sender = sender()
+        if (sender.isSpectator || !sender.isAlive) return
         val entity = sender.level().getEntity(villagerId) as? AbstractVillager ?: return
         val holdingGun = sender.mainHandItem.item is GunItem
         val nowTick = sender.server.tickCount.toLong()
-        if (!allowAim(sender.uuid, nowTick, holdingGun, sender.distanceToSqr(entity), sender.hasLineOfSight(entity))) {
+        if (!allowAim(sender.uuid, nowTick, sender.isSpectator, sender.isAlive, holdingGun, sender.distanceToSqr(entity)) { sender.hasLineOfSight(entity) }) {
             return
         }
 
@@ -43,16 +44,20 @@ data class AimVillagerMessage(
         fun allowAim(
             playerId: UUID,
             nowTick: Long,
+            isSpectator: Boolean,
+            isAlive: Boolean,
             holdingGun: Boolean,
             distanceSqr: Double,
-            hasLineOfSight: Boolean,
+            hasLineOfSight: () -> Boolean,
         ): Boolean {
-            if (!holdingGun || !hasLineOfSight) return false
+            if (isSpectator || !isAlive) return false
+            if (!holdingGun) return false
             if (!distanceSqr.isFinite() || distanceSqr < 0.0 || distanceSqr > MAX_DISTANCE_SQR) return false
             val previous = lastAimTick[playerId]
             if (previous != null && nowTick >= previous && nowTick - previous < COOLDOWN_TICKS) {
                 return false
             }
+            if (!hasLineOfSight()) return false
             if (lastAimTick.size >= MAX_TRACKED_PLAYERS && !lastAimTick.containsKey(playerId)) {
                 lastAimTick.entries.removeIf { (_, tick) -> nowTick - tick >= COOLDOWN_TICKS || nowTick < tick }
                 if (lastAimTick.size >= MAX_TRACKED_PLAYERS) {

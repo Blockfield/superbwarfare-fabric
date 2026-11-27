@@ -100,6 +100,10 @@ fun packetHardeningChecks() {
     check(AdjustMortarAngleMessage.computeTargetPitch(-45f, 2.0) == -44f)
     check(AdjustMortarAngleMessage.computeTargetPitch(-88f, -10.0) == -89f)
     check(AdjustMortarAngleMessage.computeTargetPitch(-21f, 10.0) == -20f)
+    // Spectators and dead players cannot touch the mortar.
+    check(AdjustMortarAngleMessage.allowAdjust(isSpectator = false, isAlive = true))
+    check(!AdjustMortarAngleMessage.allowAdjust(isSpectator = true, isAlive = true))
+    check(!AdjustMortarAngleMessage.allowAdjust(isSpectator = false, isAlive = false))
 
     // Zoom/FOV and Minigun RPM reject non-finite scroll instead of poisoning item NBT.
     for (bad in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
@@ -110,31 +114,50 @@ fun packetHardeningChecks() {
     check(AdjustZoomFovMessage.computeCustomZoom(1.0, 2.0, 0.0, 4.0) == 2.0)
     check(AdjustZoomFovMessage.computeCustomZoom(Double.NaN, 2.0, 0.0, 4.0) == 1.0)
     check(AdjustZoomFovMessage.computeMinigunCustomRpm(0, 1.0) == 50)
+    // Guns without adjustable zoom keep no CustomZoom: the server rejects the write.
+    check(AdjustZoomFovMessage.computeCustomZoom(1.0, 2.0, 0.0, 4.0, canAdjustZoom = true) == 2.0)
+    check(AdjustZoomFovMessage.computeCustomZoom(1.0, 2.0, 0.0, 4.0, canAdjustZoom = false) == null)
 
     // AimVillagerMessage requires gun in hand, <= 16-block distance, line of sight, and 80-tick cooldown.
     AimVillagerMessage.resetCooldownsForTest()
     val player = UUID(1, 2)
-    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = false, distanceSqr = 4.0, hasLineOfSight = true))
-    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = false))
-    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = 17.0 * 17.0, hasLineOfSight = true))
-    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = Double.NaN, hasLineOfSight = true))
-    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = -1.0, hasLineOfSight = true))
+    // Spectators and dead players cannot panic villagers.
+    check(!AimVillagerMessage.allowAim(UUID(1, 9), 100L, isSpectator = true, isAlive = true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = { true }))
+    check(!AimVillagerMessage.allowAim(UUID(1, 10), 100L, isSpectator = false, isAlive = false, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = { true }))
+    // The block raycast runs only after the cheap gun/distance/cooldown checks pass.
+    var losCalls = 0
+    val armedLos: () -> Boolean = {
+        losCalls++
+        true
+    }
+    check(!AimVillagerMessage.allowAim(UUID(1, 11), 100L, false, true, holdingGun = false, distanceSqr = 4.0, hasLineOfSight = armedLos))
+    check(!AimVillagerMessage.allowAim(UUID(1, 12), 100L, false, true, holdingGun = true, distanceSqr = 17.0 * 17.0, hasLineOfSight = armedLos))
+    check(losCalls == 0) { "line of sight ran before cheap checks" }
+    check(AimVillagerMessage.allowAim(UUID(1, 13), 100L, false, true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = armedLos))
+    check(losCalls == 1)
+    check(!AimVillagerMessage.allowAim(UUID(1, 13), 101L, false, true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = armedLos))
+    check(losCalls == 1) { "line of sight ran while on cooldown" }
+    check(!AimVillagerMessage.allowAim(player, 100L, false, true, holdingGun = false, distanceSqr = 4.0, hasLineOfSight = { true }))
+    check(!AimVillagerMessage.allowAim(player, 100L, false, true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = { false }))
+    check(!AimVillagerMessage.allowAim(player, 100L, false, true, holdingGun = true, distanceSqr = 17.0 * 17.0, hasLineOfSight = { true }))
+    check(!AimVillagerMessage.allowAim(player, 100L, false, true, holdingGun = true, distanceSqr = Double.NaN, hasLineOfSight = { true }))
+    check(!AimVillagerMessage.allowAim(player, 100L, false, true, holdingGun = true, distanceSqr = -1.0, hasLineOfSight = { true }))
     // Rejected calls must not arm the cooldown: the first valid call at tick 100 passes.
-    check(AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = 16.0 * 16.0, hasLineOfSight = true))
-    check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
-    check(!AimVillagerMessage.allowAim(player, 179L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
-    check(AimVillagerMessage.allowAim(player, 180L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
+    check(AimVillagerMessage.allowAim(player, 100L, false, true, holdingGun = true, distanceSqr = 16.0 * 16.0, hasLineOfSight = { true }))
+    check(!AimVillagerMessage.allowAim(player, 100L, false, true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = { true }))
+    check(!AimVillagerMessage.allowAim(player, 179L, false, true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = { true }))
+    check(AimVillagerMessage.allowAim(player, 180L, false, true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = { true }))
 
     // Filling the tracker with active cooldowns rejects untracked players instead of clearing active entries.
     AimVillagerMessage.resetCooldownsForTest()
     val firstTracked = UUID(2, 0)
     for (i in 0 until AimVillagerMessage.MAX_TRACKED_PLAYERS) {
-        check(AimVillagerMessage.allowAim(UUID(2, i.toLong()), 200L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
+        check(AimVillagerMessage.allowAim(UUID(2, i.toLong()), 200L, false, true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = { true }))
     }
     val overflowPlayer = UUID(3, 1)
-    check(!AimVillagerMessage.allowAim(overflowPlayer, 200L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
-    check(!AimVillagerMessage.allowAim(firstTracked, 200L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
-    check(AimVillagerMessage.allowAim(firstTracked, 280L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
-    check(AimVillagerMessage.allowAim(overflowPlayer, 280L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
+    check(!AimVillagerMessage.allowAim(overflowPlayer, 200L, false, true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = { true }))
+    check(!AimVillagerMessage.allowAim(firstTracked, 200L, false, true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = { true }))
+    check(AimVillagerMessage.allowAim(firstTracked, 280L, false, true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = { true }))
+    check(AimVillagerMessage.allowAim(overflowPlayer, 280L, false, true, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = { true }))
     AimVillagerMessage.resetCooldownsForTest()
 }

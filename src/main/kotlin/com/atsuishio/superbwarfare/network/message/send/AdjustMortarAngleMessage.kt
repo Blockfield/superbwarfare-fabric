@@ -16,6 +16,7 @@ data class AdjustMortarAngleMessage(
     override fun PayloadContext.handler() {
         if (!validScroll(scroll)) return
         val player = sender()
+        if (!allowAdjust(player.isSpectator, player.isAlive)) return
         val looking = TraceTool.findLookingEntity(player, 6.0) as? MortarEntity ?: return
         val nextPitch = computeTargetPitch(looking.getEntityData().get(MortarEntity.TARGET_PITCH), scroll) ?: return
 
@@ -27,6 +28,12 @@ data class AdjustMortarAngleMessage(
     companion object {
         @JvmStatic
         fun validScroll(scroll: Double): Boolean = scroll.isFinite()
+
+        @JvmStatic
+        fun allowAdjust(
+            isSpectator: Boolean,
+            isAlive: Boolean,
+        ): Boolean = !isSpectator && isAlive
 
         @JvmStatic
         fun computeTargetPitch(

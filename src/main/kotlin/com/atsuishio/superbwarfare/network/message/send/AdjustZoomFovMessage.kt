@@ -38,6 +38,7 @@ data class AdjustZoomFovMessage(
                 SoundTool.playLocalSound(player, ModSounds.ADJUST_FOV.get(), 1f, 0.7f)
             }
         } else {
+            if (!gun.canAdjustZoom()) return
             val minZoom = gun.minZoom() - 1.25
             val maxZoom = gun.maxZoom() - 1.25
             val customZoom = data.getDouble("CustomZoom")
@@ -79,7 +80,9 @@ data class AdjustZoomFovMessage(
             scroll: Double,
             minZoom: Double,
             maxZoom: Double,
+            canAdjustZoom: Boolean = true,
         ): Double? {
+            if (!canAdjustZoom) return null
             if (!scroll.isFinite() || !minZoom.isFinite() || !maxZoom.isFinite()) return null
             val base = if (currentZoom.isFinite()) currentZoom else 0.0
             return Mth.clamp(base + 0.5 * scroll, minZoom, maxZoom)
