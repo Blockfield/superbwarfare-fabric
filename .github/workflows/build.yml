@@ -149,7 +149,7 @@ jobs:
     # Tag pushes only: download the verified jar from `build` and publish the GitHub Release.
     # The only job with `contents: write`; PR code never runs here.
     needs: [build]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/bf')
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/bf') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

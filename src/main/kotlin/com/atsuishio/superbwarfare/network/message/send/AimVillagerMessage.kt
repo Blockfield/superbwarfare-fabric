@@ -35,7 +35,7 @@ data class AimVillagerMessage(
         const val MAX_DISTANCE: Double = 16.0
         const val MAX_DISTANCE_SQR: Double = MAX_DISTANCE * MAX_DISTANCE
         const val COOLDOWN_TICKS: Long = 80L
-        private const val MAX_TRACKED_PLAYERS: Int = 512
+        const val MAX_TRACKED_PLAYERS: Int = 512
 
         private val lastAimTick = ConcurrentHashMap<UUID, Long>()
 
@@ -53,10 +53,10 @@ data class AimVillagerMessage(
             if (previous != null && nowTick >= previous && nowTick - previous < COOLDOWN_TICKS) {
                 return false
             }
-            if (lastAimTick.size >= MAX_TRACKED_PLAYERS) {
+            if (lastAimTick.size >= MAX_TRACKED_PLAYERS && !lastAimTick.containsKey(playerId)) {
                 lastAimTick.entries.removeIf { (_, tick) -> nowTick - tick >= COOLDOWN_TICKS || nowTick < tick }
                 if (lastAimTick.size >= MAX_TRACKED_PLAYERS) {
-                    lastAimTick.clear()
+                    return false
                 }
             }
             lastAimTick[playerId] = nowTick

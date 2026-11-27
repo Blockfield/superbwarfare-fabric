@@ -124,5 +124,17 @@ fun packetHardeningChecks() {
     check(!AimVillagerMessage.allowAim(player, 100L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
     check(!AimVillagerMessage.allowAim(player, 179L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
     check(AimVillagerMessage.allowAim(player, 180L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
+
+    // Filling the tracker with active cooldowns rejects untracked players instead of clearing active entries.
+    AimVillagerMessage.resetCooldownsForTest()
+    val firstTracked = UUID(2, 0)
+    for (i in 0 until AimVillagerMessage.MAX_TRACKED_PLAYERS) {
+        check(AimVillagerMessage.allowAim(UUID(2, i.toLong()), 200L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
+    }
+    val overflowPlayer = UUID(3, 1)
+    check(!AimVillagerMessage.allowAim(overflowPlayer, 200L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
+    check(!AimVillagerMessage.allowAim(firstTracked, 200L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
+    check(AimVillagerMessage.allowAim(firstTracked, 280L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
+    check(AimVillagerMessage.allowAim(overflowPlayer, 280L, holdingGun = true, distanceSqr = 4.0, hasLineOfSight = true))
     AimVillagerMessage.resetCooldownsForTest()
 }
