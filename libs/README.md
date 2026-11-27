@@ -1,8 +1,10 @@
 # Pinned build inputs
 
 Two build inputs are not on any Maven repository. `build.gradle.kts` (`pinnedJar`) downloads them
-from immutable URLs into `.gradle/pinned-libs/` and fails the build if the sha256 differs, so a
-clean checkout builds without private repositories, `mavenLocal()` or personal tokens.
+from immutable URLs into `.gradle/pinned-libs/` and fails the build if the sha256 differs.
+The SimpleBedrockModel jar is a release asset of the private `Blockfield/simplebedrockmodel-fabric`:
+set `SBM_READ_TOKEN` (fine-grained PAT, Contents: read on that repo only) to download it, locally too.
+CI reads the repository secret `SBM_READ_TOKEN` (created 2026-11-27 with a one-year expiry; renew it before then).
 
 | Jar                                                | sha256                                                             | License                 | Source                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | -------------------------------------------------- | ------------------------------------------------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
