@@ -68,6 +68,9 @@ repositories {
 fun pinnedJar(
     url: String,
     sha256: String,
+    // Private release asset id (pinned): when set and SBM_READ_TOKEN is present,
+    // the jar downloads via the API asset URL with a Bearer token instead of the public URL.
+    apiAssetId: Long? = null,
 ): File {
     val jar = rootProject.file(".gradle/pinned-libs/" + url.substringAfterLast('/'))
 
@@ -75,7 +78,15 @@ fun pinnedJar(
     if (jar.isFile && sha(jar) == sha256) return jar
     jar.parentFile.mkdirs()
     val part = File(jar.path + ".part")
-    URI(url).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+    val token = apiAssetId?.let { System.getenv("SBM_READ_TOKEN")?.takeIf { it.isNotBlank() } }
+    if (token != null) {
+        val conn = URI("https://api.github.com/repos/Blockfield/simplebedrockmodel-fabric/releases/assets/$apiAssetId").toURL().openConnection()
+        conn.setRequestProperty("Accept", "application/octet-stream")
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.getInputStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+    } else {
+        URI(url).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+    }
     val actual = sha(part)
     check(actual == sha256) { "$url: sha256 $actual, ожидался $sha256" }
     Files.move(part.toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING)
@@ -86,6 +97,8 @@ val simpleBedrockModelJar =
     pinnedJar(
         "https://github.com/Blockfield/simplebedrockmodel-fabric/releases/download/bf4/simplebedrockmodel-fabric-2.5.1+mc1.21.1-bf4.jar",
         "d32a0232a63bbc73561bd2d6aa18837911bcdeffa166d7bb6c4f524d4f5c80c6",
+        // Pinned asset id of the bf4 jar above; without SBM_READ_TOKEN the public URL is tried as before.
+        apiAssetId = 568592551,
     )
 val rhinoJar =
     pinnedJar(

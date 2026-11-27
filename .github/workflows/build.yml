@@ -135,6 +135,8 @@ jobs:
       # v6 bundles proprietary caching under Gradle's Terms of Use; setup-gradle also validates wrappers by default.
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
       - name: Verify JVM lint and regression tests, then build
+        env:
+          SBM_READ_TOKEN: ${{ secrets.SBM_READ_TOKEN }}
         run: just build
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
@@ -145,7 +147,7 @@ jobs:
           retention-days: 1
       - name: Release text
         if: startsWith(github.ref, 'refs/tags/bf')
-        uses: Blockfield/blockfield-workspace/.github/actions/release-text@cdb1c24c5b88a18221c2d927d3df684c64c4472d
+        uses: Blockfield/blockfield/.github/actions/release-text@e6e799a13539bf3ea57b3f32d3290b25b89a06ff
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           RELEASE_TEXT_MODEL: ${{ vars.RELEASE_TEXT_MODEL }}
