@@ -83,8 +83,13 @@ fun pinnedJar(
         val conn = URI("https://api.github.com/repos/Blockfield/simplebedrockmodel-fabric/releases/assets/$apiAssetId").toURL().openConnection()
         conn.setRequestProperty("Accept", "application/octet-stream")
         conn.setRequestProperty("Authorization", "Bearer $token")
-        conn.getInputStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+        try {
+            conn.getInputStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+        } catch (e: java.io.IOException) {
+            throw GradleException("$url: download with SBM_READ_TOKEN failed (expired or lacks Contents: read?)", e)
+        }
     } else {
+        if (apiAssetId != null) logger.warn("SBM_READ_TOKEN not set: trying the public URL, private assets return 404")
         URI(url).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
     }
     val actual = sha(part)

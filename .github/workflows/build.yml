@@ -1,4 +1,4 @@
-# Push/PR: сборка на проверку (репо публичный, минуты бесплатные).
+# Push/PR: сборка на проверку.
 # Тег bfN: та же сборка + GitHub Release с jar'ом `<имя>-bfN.jar`; пак закрепляет его
 # командой scripts/bump-fork.sh <мод> bfN в blockfield-modpack.
 name: Build
