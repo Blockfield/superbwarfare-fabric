@@ -21,8 +21,8 @@ level_events, client_events, transfer) and SimpleBedrockModel-Fabric
 
 ## Build
 
-Requires native JDK 21, Python 3.12+, Node.js 22 and Just 1.57.0. No private repositories or tokens are needed;
-the two non-Maven inputs are downloaded from pinned URLs and checked by sha256 (see `libs/README.md`).
+Requires native JDK 21, Python 3.12+, Node.js 22 and Just 1.57.0, plus `SBM_READ_TOKEN` for the private
+SimpleBedrockModel jar; the two non-Maven inputs are downloaded from pinned URLs and checked by sha256 (see `libs/README.md`).
 
 ```sh
 git clone https://github.com/Blockfield/superbwarfare-fabric.git
