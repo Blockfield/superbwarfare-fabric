@@ -51,12 +51,10 @@ use a coordinated server/client release. `just format` applies source formatting
 
 ## License
 
-Code is licensed under the **GNU LGPL-3.0-only** ([COPYING.LESSER](./COPYING.LESSER), which
-supplements the GPL-3.0 in [COPYING](./COPYING)), as in the upstream repository. These files are
-kept unchanged from upstream.
+The [upstream README](./README-en.md) identifies the code license as **GNU GPL-3.0**. This port
+ships the same license files as upstream: [COPYING](./COPYING) (GNU GPL v3) and
+[COPYING.LESSER](./COPYING.LESSER) (GNU LGPL v3). Blockfield and contributor changes to the code
+are licensed under the same terms as the upstream code.
 
-The upstream README states that models, textures and other art assets are _all rights reserved_
-by the Superb Warfare team; they are included here exactly as published in the upstream public
-repository and remain the property of their authors.
-
-Port changes are © Blockfield and contributors, under the same license.
+Upstream assets, including models, textures and sounds, are **All Rights Reserved** by their
+respective upstream authors.
