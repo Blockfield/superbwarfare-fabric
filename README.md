@@ -19,6 +19,18 @@ Forge Config API Port, Accessories, GeckoLib, Porting Lib 3.1.0-beta.90 (core, e
 level_events, client_events, transfer) and SimpleBedrockModel-Fabric
 (see [libs/README.md](./libs/README.md)). Cloth Config and JEI are optional.
 
+## Client assets
+
+The first client resource reload downloads [Superb Warfare 0.8.9.1](https://modrinth.com/mod/superb-warfare/version/oVcZKrfn)
+from Modrinth (about 40 MiB). The client verifies the size and SHA-256 and reuses the archive in
+`.cache/superbwarfare/` under the game directory. For offline use, place that exact file there in advance.
+Keep the NeoForge jar out of `mods/`. The Fabric port reads client resources only and does not load
+the archive's classes or data packs. Dedicated servers do not perform this download.
+
+The port adapts slot names, an item model and an audio setting in memory. Local additions and
+selected packs take priority. Enabling the optional legacy pack reads its textures from the same
+archive. The local legacy language file keeps the pack visible to Fabric's namespace scan.
+
 ## Build
 
 Requires native JDK 21, Python 3.12+, Node.js 22 and Just 1.57.0, plus `SBM_READ_TOKEN` for the private
@@ -40,6 +52,9 @@ named after the release tag.
 CI verifies lint and formatting in Code standards, and JVM lint and regression checks in Build.
 Resource JavaScript is syntax-checked by Node.js, formatted by Prettier, and compiled by the same
 pinned Rhino engine as the game; `scriptCheck` also tests safe scopes and context cleanup across threads.
+
+The resource-pack regression test uses the same verified archive under `build/official-assets/`.
+It exercises vanilla resource lookup, including the optional legacy pack, without starting Minecraft.
 
 ## Releases
 

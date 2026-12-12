@@ -4,7 +4,7 @@
   "version": "${version}",
   "name": "Superb Warfare",
   "description": "A Warfare Mod — Fabric port for Blockfield",
-  "license": "LGPL-3.0-only",
+  "license": "GPL-3.0-only",
   "environment": "*",
   "entrypoints": {
     "main": [
