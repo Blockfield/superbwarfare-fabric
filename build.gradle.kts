@@ -275,3 +275,13 @@ tasks.register<JavaExec>("passengerMountCheck") {
     maxHeapSize = "256m"
 }
 tasks.named("check") { dependsOn("passengerMountCheck") }
+
+tasks.register<JavaExec>("upstreamPackCheck") {
+    group = "verification"
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath
+    mainClass.set("com.atsuishio.superbwarfare.resources.UpstreamPackChecks")
+    maxHeapSize = "256m"
+}
+tasks.named("check") { dependsOn("upstreamPackCheck") }
+tasks.named("regressionCheck") { dependsOn("upstreamPackCheck") }
