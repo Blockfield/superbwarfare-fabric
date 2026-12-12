@@ -156,7 +156,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      pull-requests: read # release-text reads merged PRs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -165,17 +164,16 @@ jobs:
         with:
           name: Artifacts
           path: build/libs/
-      - name: Release text
-        uses: Blockfield/blockfield/.github/actions/release-text@e6e799a13539bf3ea57b3f32d3290b25b89a06ff
+      # Public repo: actions from the private Blockfield/blockfield cannot be used here.
+      # release-notes.md stays an asset because client release notes read it.
+      - name: Release notes
         env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          RELEASE_TEXT_MODEL: ${{ vars.RELEASE_TEXT_MODEL }}
-        with:
-          mode: release
-          version: ${{ github.ref_name }}
-          kind: mod
-          out-dir: dist
-          keep-attribution: true
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > dist/release-notes.md
+          test -s dist/release-notes.md
       - name: Release the jar under the tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -187,7 +185,6 @@ jobs:
           out="${jars%.jar}-$GITHUB_REF_NAME.jar"
           mv "$jars" "$out"
           files=("$out" dist/release-notes.md)
-          [ -f dist/announcement.json ] && files+=(dist/announcement.json)
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "$(basename "$out" .jar)" --notes-file dist/release-notes.md
           else
